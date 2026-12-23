@@ -7,6 +7,28 @@
 
   const $ = (id) => document.getElementById(id);
 
+  function escapeHtml(val) {
+    return String(val ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function formatDateShort(iso) {
+    if (!iso) return '-';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso);
+    return d.toLocaleString('id-ID', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  }
+
   function toast(msg, type = 'ok') {
     const div = document.createElement('div');
     div.className = 'alert ' + (type === 'err' ? 'alert-err' : type === 'info' ? 'alert-info' : 'alert-ok');
@@ -26,12 +48,12 @@
   }
 
   function buildRoleSelectsAndPickers() {
-    const optionsHtml = window.SP_ROLES.map(r => `<option value="${r.code}">${r.label}</option>`).join('');
+    const optionsHtml = window.SP_ROLES.map(r => `<option value="${escapeHtml(r.code)}">${escapeHtml(r.label)}</option>`).join('');
     $('primaryRoleSelect').innerHTML = optionsHtml;
     $('rolePrimarySelect').innerHTML = optionsHtml;
 
     const pickerHtml = window.SP_ROLES.map(r => `
-      <label><input type="checkbox" value="${r.code}" /> <span>${r.label}</span></label>
+      <label><input type="checkbox" value="${escapeHtml(r.code)}" /> <span>${escapeHtml(r.label)}</span></label>
     `).join('');
     $('extraRolesPicker').innerHTML = pickerHtml;
     $('manageRolesPicker').innerHTML = pickerHtml;
@@ -56,12 +78,12 @@
   function renderNavigation() {
     const pages = getAllowedPages();
     $('sidebarNav').innerHTML = pages.map(p =>
-      `<button class="nav-btn ${state.currentPage === p.id ? 'active' : ''}" data-page="${p.id}">${p.label}</button>`
+      `<button class="nav-btn ${state.currentPage === p.id ? 'active' : ''}" data-page="${escapeHtml(p.id)}">${escapeHtml(p.label)}</button>`
     ).join('');
 
     const mobilePages = pages.slice(0, 5);
     $('bottomNav').innerHTML = mobilePages.map(p =>
-      `<button class="${state.currentPage === p.id ? 'active' : ''}" data-page="${p.id}">${p.label}</button>`
+      `<button class="${state.currentPage === p.id ? 'active' : ''}" data-page="${escapeHtml(p.id)}">${escapeHtml(p.label)}</button>`
     ).join('');
 
     document.querySelectorAll('[data-page]').forEach(btn => {
@@ -76,23 +98,34 @@
     if (target) target.classList.remove('hidden');
     renderNavigation();
 
-    if (pageId === 'dashboard') await loadDashboard();
-    if (pageId === 'staff') await loadStaff();
-    if (pageId === 'roles') await loadRolesPage();
-    if (pageId === 'settings') await loadSettings();
-    if (pageId === 'audit') await loadAudit();
-    if (pageId === 'profile') fillProfileForm();
+    try {
+      if (pageId === 'dashboard') await loadDashboard();
+      if (pageId === 'staff') await loadStaff();
+      if (pageId === 'roles') await loadRolesPage();
+      if (pageId === 'settings') await loadSettings();
+      if (pageId === 'audit') await loadAudit();
+      if (pageId === 'profile') fillProfileForm();
+    } catch (err) {
+      toast(err.message || 'Gagal memuat data halaman.', 'err');
+    }
   }
 
-  function applySessionUI() {
+  function updateHeaderInstitution() {
     const s = state.session;
+    if (!s) return;
     const instTitle = `Staff Pendidik ${s.institution_name}`;
     $('sidebarInstitution').textContent = instTitle;
     $('headerInstitution').textContent = instTitle;
     $('headerUserMeta').textContent = `${s.full_name} (@${s.username}) • Kode: ${s.institution_code}`;
-    $('headerRoleBadges').innerHTML = (s.roles || []).map(r =>
-      `<span class="badge">${(window.SP_ROLE_MAP[r] && window.SP_ROLE_MAP[r].label) || r}</span>`
-    ).join('');
+  }
+
+  function applySessionUI() {
+    const s = state.session;
+    updateHeaderInstitution();
+    $('headerRoleBadges').innerHTML = (s.roles || []).map(r => {
+      const label = (window.SP_ROLE_MAP[r] && window.SP_ROLE_MAP[r].label) || r;
+      return `<span class="badge">${escapeHtml(label)}</span>`;
+    }).join('');
 
     $('createStaffCard').classList.toggle('hidden', !hasRole('SERVER'));
     $('authView').classList.add('hidden');
@@ -104,7 +137,6 @@
       $('forcePassModal').classList.add('hidden');
     }
 
-    renderNavigation();
     switchPage('dashboard');
   }
 
@@ -130,7 +162,7 @@
       return;
     }
     $('recentAuditBox').innerHTML = logs.map(l =>
-      `<div style="padding:6px 0;border-bottom:1px solid #f1f5f9;"><strong>${l.action}</strong> — ${l.target || '-'} <span class="muted">(${l.created_at})</span></div>`
+      `<div style="padding:6px 0;border-bottom:1px solid #f1f5f9;"><strong>${escapeHtml(l.action)}</strong> — ${escapeHtml(l.target || '-')} <span class="muted">(${escapeHtml(formatDateShort(l.created_at))})</span></div>`
     ).join('');
   }
 
@@ -144,7 +176,7 @@
       return;
     }
     tbody.innerHTML = state.staffList.map(u => {
-      const roleBadges = (u.roles || []).map(r => `<span class="badge">${r}</span>`).join('');
+      const roleBadges = (u.roles || []).map(r => `<span class="badge">${escapeHtml(r)}</span>`).join('');
       const statusBadge = u.is_active
         ? '<span class="badge">Aktif</span>'
         : '<span class="badge badge-off">Nonaktif</span>';
@@ -152,13 +184,13 @@
         ? '<div class="badge badge-warn">Wajib ganti password</div>'
         : '';
       const actions = isServer ? `
-        <button class="btn btn-outline btn-sm" data-toggle-user="${u.user_id}" data-active="${u.is_active ? '0' : '1'}">${u.is_active ? 'Nonaktifkan' : 'Aktifkan'}</button>
-        <button class="btn btn-outline btn-sm" data-reset-user="${u.user_id}">Reset Pass</button>
+        <button class="btn btn-outline btn-sm" data-toggle-user="${escapeHtml(u.user_id)}" data-active="${u.is_active ? '0' : '1'}">${u.is_active ? 'Nonaktifkan' : 'Aktifkan'}</button>
+        <button class="btn btn-outline btn-sm" data-reset-user="${escapeHtml(u.user_id)}">Reset Pass</button>
       ` : '<span class="muted">-</span>';
       return `
         <tr>
-          <td><strong>${u.full_name}</strong><div class="muted">@${u.username}</div></td>
-          <td>${u.employment_status || '-'}<div class="muted">${u.education || ''}</div></td>
+          <td><strong>${escapeHtml(u.full_name)}</strong><div class="muted">@${escapeHtml(u.username)}</div></td>
+          <td>${escapeHtml(u.employment_status || '-')}<div class="muted">${escapeHtml(u.education || '')}</div></td>
           <td>${roleBadges}</td>
           <td>${statusBadge}${tempNote}</td>
           <td>${actions}</td>
@@ -168,23 +200,33 @@
 
     tbody.querySelectorAll('[data-toggle-user]').forEach(btn => {
       btn.onclick = async () => {
-        await window.SP_API.call('toggle_user_status', {
-          target_user_id: btn.dataset.toggleUser,
-          is_active: btn.dataset.active === '1'
-        });
-        toast('Status akun diperbarui.');
-        loadStaff();
+        try {
+          await window.SP_API.call('toggle_user_status', {
+            target_user_id: btn.dataset.toggleUser,
+            is_active: btn.dataset.active === '1'
+          });
+          toast('Status akun diperbarui.');
+          state.staffList = [];
+          loadStaff();
+        } catch (err) {
+          toast(err.message, 'err');
+        }
       };
     });
 
     tbody.querySelectorAll('[data-reset-user]').forEach(btn => {
       btn.onclick = async () => {
-        const res = await window.SP_API.call('reset_staff_password', {
-          target_user_id: btn.dataset.resetUser
-        });
-        toast('Password sementara baru dibuat (berlaku 7 hari).');
-        showSecret('Password Sementara Baru (Berlaku 7 Hari)', res.temp_password);
-        loadStaff();
+        try {
+          const res = await window.SP_API.call('reset_staff_password', {
+            target_user_id: btn.dataset.resetUser
+          });
+          toast('Password sementara baru dibuat (berlaku 7 hari).');
+          showSecret('Password Sementara Baru (Berlaku 7 Hari)', res.temp_password);
+          state.staffList = [];
+          loadStaff();
+        } catch (err) {
+          toast(err.message, 'err');
+        }
       };
     });
   }
@@ -195,7 +237,7 @@
     }
     const sel = $('roleTargetUser');
     sel.innerHTML = state.staffList.map(u =>
-      `<option value="${u.user_id}">${u.full_name} (@${u.username})</option>`
+      `<option value="${escapeHtml(u.user_id)}">${escapeHtml(u.full_name)} (@${escapeHtml(u.username)})</option>`
     ).join('');
 
     const syncPicker = () => {
@@ -229,11 +271,11 @@
     }
     tbody.innerHTML = logs.map(l => `
       <tr>
-        <td>${l.created_at}</td>
-        <td>${l.actor_username || l.actor_user_id}</td>
-        <td><span class="badge">${l.action}</span></td>
-        <td>${l.target || '-'}</td>
-        <td class="muted">${l.metadata_json || '-'}</td>
+        <td>${escapeHtml(formatDateShort(l.created_at))}</td>
+        <td>${escapeHtml(l.actor_username || l.actor_user_id || '-')}</td>
+        <td><span class="badge">${escapeHtml(l.action)}</span></td>
+        <td>${escapeHtml(l.target || '-')}</td>
+        <td class="muted">${escapeHtml(l.metadata_json || '-')}</td>
       </tr>
     `).join('');
   }
@@ -273,6 +315,7 @@
       const data = await window.SP_API.call('login', Object.fromEntries(fd.entries()));
       window.SP_API.setToken(data.token);
       state.session = data.session;
+      state.staffList = [];
       applySessionUI();
       toast('Login berhasil.');
     } catch (err) {
@@ -287,6 +330,7 @@
       const data = await window.SP_API.call('register_institution', Object.fromEntries(fd.entries()));
       window.SP_API.setToken(data.token);
       state.session = data.session;
+      state.staffList = [];
       applySessionUI();
       showSecret('Kode Pemulihan SERVER (Simpan Sekali Ini)', data.recovery_code);
     } catch (err) {
@@ -298,8 +342,11 @@
     e.preventDefault();
     try {
       const fd = new FormData(e.target);
-      await window.SP_API.call('recover_server', Object.fromEntries(fd.entries()));
+      const res = await window.SP_API.call('recover_server', Object.fromEntries(fd.entries()));
       toast('Akun SERVER dipulihkan. Silakan login dengan password baru.');
+      if (res && res.new_recovery_code) {
+        showSecret('Kode Pemulihan SERVER Baru (Simpan Sekali Ini)', res.new_recovery_code);
+      }
       document.querySelector('[data-auth-tab="login"]').click();
     } catch (err) {
       toast(err.message, 'err');
@@ -331,6 +378,7 @@
       e.target.reset();
       toast('Akun staf dibuat.');
       showSecret('Password Sementara Staf (Berlaku 7 Hari)', res.temp_password);
+      state.staffList = [];
       loadStaff();
     } catch (err) {
       toast(err.message, 'err');
@@ -358,7 +406,12 @@
     e.preventDefault();
     try {
       const fd = new FormData(e.target);
-      await window.SP_API.call('update_institution_settings', Object.fromEntries(fd.entries()));
+      const payload = Object.fromEntries(fd.entries());
+      await window.SP_API.call('update_institution_settings', payload);
+      if (payload.institution_name) {
+        state.session.institution_name = payload.institution_name.trim();
+        updateHeaderInstitution();
+      }
       toast('Pengaturan lembaga diperbarui.');
     } catch (err) {
       toast(err.message, 'err');
@@ -372,7 +425,7 @@
       const payload = Object.fromEntries(fd.entries());
       await window.SP_API.call('update_own_profile', payload);
       Object.assign(state.session, payload);
-      $('headerUserMeta').textContent = `${state.session.full_name} (@${state.session.username}) • Kode: ${state.session.institution_code}`;
+      updateHeaderInstitution();
       toast('Profil berhasil diperbarui.');
     } catch (err) {
       toast(err.message, 'err');
@@ -392,9 +445,14 @@
   };
 
   $('logoutBtn').onclick = async () => {
-    try { await window.SP_API.call('logout'); } catch (_) {}
+    try {
+      await window.SP_API.call('logout');
+    } catch (err) {
+      console.warn('Logout server warning:', err);
+    }
     window.SP_API.setToken('');
     state.session = null;
+    state.staffList = [];
     $('appShell').classList.add('hidden');
     $('authView').classList.remove('hidden');
   };

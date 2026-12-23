@@ -1,6 +1,8 @@
 window.SP_API = {
   getBaseUrl() {
-    return (localStorage.getItem('SP_API_URL') || window.APP_CONFIG.API_URL || '').trim();
+    const fromStorage = localStorage.getItem('SP_API_URL') || '';
+    const fromConfig = (window.APP_CONFIG && window.APP_CONFIG.API_URL) ? window.APP_CONFIG.API_URL : '';
+    return (fromStorage || fromConfig).trim();
   },
   getToken() {
     return sessionStorage.getItem('SP_SESSION_TOKEN') || '';
