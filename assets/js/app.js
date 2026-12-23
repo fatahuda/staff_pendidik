@@ -241,6 +241,7 @@
           ? '<div class="badge badge-warn">Wajib ganti password</div>'
           : '';
         const actions = isServer ? `
+          <button class="btn btn-outline btn-sm" data-edit-user="${escapeHtml(u.user_id)}">Edit</button>
           <button class="btn btn-outline btn-sm" data-toggle-user="${escapeHtml(u.user_id)}" data-active="${u.is_active ? '0' : '1'}">${u.is_active ? 'Nonaktifkan' : 'Aktifkan'}</button>
           <button class="btn btn-outline btn-sm" data-reset-user="${escapeHtml(u.user_id)}">Reset Pass</button>
         ` : '<span class="muted">-</span>';
@@ -254,6 +255,28 @@
           </tr>
         `;
       }).join('');
+
+      tbody.querySelectorAll('[data-edit-user]').forEach(btn => {
+        btn.onclick = () => {
+          const u = state.staffList.find(x => x.user_id === btn.dataset.editUser);
+          if (!u) return;
+          const f = $('editStaffForm');
+          f.target_user_id.value = u.user_id;
+          f.full_name.value = u.full_name || '';
+          f.birth_place.value = u.birth_place || '';
+          f.birth_date.value = u.birth_date ? String(u.birth_date).slice(0, 10) : '';
+          f.gender.value = u.gender || '';
+          f.phone.value = u.phone || '';
+          f.email.value = u.email || '';
+          f.address.value = u.address || '';
+          f.tmt.value = u.tmt ? String(u.tmt).slice(0, 10) : '';
+          f.education.value = u.education || '';
+          f.employment_status.value = u.employment_status || '';
+          f.staff_number.value = u.staff_number || '';
+          f.admin_notes.value = u.admin_notes || '';
+          $('editStaffModal').classList.remove('hidden');
+        };
+      });
 
       tbody.querySelectorAll('[data-toggle-user]').forEach(btn => {
         btn.onclick = async () => {
@@ -401,6 +424,26 @@
   $('saveApiUrlBtn').onclick = () => {
     localStorage.setItem('SP_API_URL', $('apiUrlInput').value.trim());
     toast('URL Web App disimpan.');
+  };
+
+  $('cancelEditStaffBtn').onclick = () => $('editStaffModal').classList.add('hidden');
+
+  $('editStaffForm').onsubmit = async (e) => {
+    e.preventDefault();
+    setFormLoading(e.target, true, 'Menyimpan...');
+    try {
+      const fd = new FormData(e.target);
+      const payload = Object.fromEntries(fd.entries());
+      await window.SP_API.call('update_staff_profile', payload);
+      $('editStaffModal').classList.add('hidden');
+      toast('Data kepegawaian staf berhasil diperbarui.');
+      state.staffList = [];
+      loadStaff();
+    } catch (err) {
+      toast(err.message, 'err');
+    } finally {
+      setFormLoading(e.target, false);
+    }
   };
 
   $('closeSecretBtn').onclick = () => $('secretModal').classList.add('hidden');
