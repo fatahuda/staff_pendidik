@@ -43,6 +43,48 @@
     $('secretModal').classList.remove('hidden');
   }
 
+  function setFormLoading(form, isLoading, loadingText = 'Memproses...') {
+    if (!form) return;
+    const btn = form.querySelector('button[type="submit"]');
+    if (!btn) return;
+    if (isLoading) {
+      if (!btn.dataset.origText) btn.dataset.origText = btn.textContent;
+      btn.disabled = true;
+      btn.innerHTML = `<span class="spinner spinner-sm"></span> ${escapeHtml(loadingText)}`;
+    } else {
+      btn.disabled = false;
+      btn.textContent = btn.dataset.origText || btn.textContent;
+    }
+  }
+
+  function renderLoadingHtml(text = 'Memuat data...') {
+    return `<div class="state-box state-loading"><span class="spinner"></span><div>${escapeHtml(text)}</div></div>`;
+  }
+
+  function renderEmptyHtml(title, desc = '') {
+    return `
+      <div class="state-box state-empty">
+        <div class="state-title">${escapeHtml(title)}</div>
+        ${desc ? `<div class="muted">${escapeHtml(desc)}</div>` : ''}
+      </div>
+    `;
+  }
+
+  function renderErrorHtml(msg, retryId = '') {
+    return `
+      <div class="state-box state-error">
+        <div class="state-title">Gagal Memuat Data</div>
+        <div class="muted">${escapeHtml(msg || 'Terjadi kesalahan saat menghubungi server.')}</div>
+        ${retryId ? `<button class="btn btn-outline btn-sm" id="${escapeHtml(retryId)}" type="button" style="margin-top:8px;">Coba Lagi</button>` : ''}
+      </div>
+    `;
+  }
+
+  function bindRetry(id, fn) {
+    const btn = $(id);
+    if (btn) btn.onclick = fn;
+  }
+
   function hasRole(roleCode) {
     return !!(state.session && Array.isArray(state.session.roles) && state.session.roles.includes(roleCode));
   }
@@ -98,16 +140,12 @@
     if (target) target.classList.remove('hidden');
     renderNavigation();
 
-    try {
-      if (pageId === 'dashboard') await loadDashboard();
-      if (pageId === 'staff') await loadStaff();
-      if (pageId === 'roles') await loadRolesPage();
-      if (pageId === 'settings') await loadSettings();
-      if (pageId === 'audit') await loadAudit();
-      if (pageId === 'profile') fillProfileForm();
-    } catch (err) {
-      toast(err.message || 'Gagal memuat data halaman.', 'err');
-    }
+    if (pageId === 'dashboard') await loadDashboard();
+    if (pageId === 'staff') await loadStaff();
+    if (pageId === 'roles') await loadRolesPage();
+    if (pageId === 'settings') await loadSettings();
+    if (pageId === 'audit') await loadAudit();
+    if (pageId === 'profile') fillProfileForm();
   }
 
   function updateHeaderInstitution() {
@@ -141,101 +179,147 @@
   }
 
   async function loadDashboard() {
-    const data = await window.SP_API.call('dashboard_summary');
-    $('statTotalStaff').textContent = data.total_staff ?? 0;
-    $('statActiveUsers').textContent = data.active_users ?? 0;
-    $('statInactiveUsers').textContent = data.inactive_users ?? 0;
-    $('statRolesUsed').textContent = data.roles_in_use ?? 0;
+    const auditBox = $('recentAuditBox');
+    $('statTotalStaff').textContent = '…';
+    $('statActiveUsers').textContent = '…';
+    $('statInactiveUsers').textContent = '…';
+    $('statRolesUsed').textContent = '…';
+    auditBox.innerHTML = renderLoadingHtml('Memuat ringkasan dashboard...');
 
-    const rolesText = (state.session.roles || [])
-      .map(r => (window.SP_ROLE_MAP[r] ? window.SP_ROLE_MAP[r].label : r))
-      .join(', ');
-    $('aggregatedMenuInfo').textContent = `Agregasi peran aktif Anda: ${rolesText || '-'}`;
+    try {
+      const data = await window.SP_API.call('dashboard_summary');
+      $('statTotalStaff').textContent = data.total_staff ?? 0;
+      $('statActiveUsers').textContent = data.active_users ?? 0;
+      $('statInactiveUsers').textContent = data.inactive_users ?? 0;
+      $('statRolesUsed').textContent = data.roles_in_use ?? 0;
 
-    if (!hasRole('SERVER')) {
-      $('recentAuditBox').innerHTML = '<span class="muted">Audit log hanya dapat diakses oleh akun SERVER.</span>';
-      return;
+      const rolesText = (state.session.roles || [])
+        .map(r => (window.SP_ROLE_MAP[r] ? window.SP_ROLE_MAP[r].label : r))
+        .join(', ');
+      $('aggregatedMenuInfo').textContent = `Agregasi peran aktif Anda: ${rolesText || '-'}`;
+
+      if (!hasRole('SERVER')) {
+        auditBox.innerHTML = renderEmptyHtml('Akses Terbatas', 'Audit log hanya dapat diakses oleh akun SERVER.');
+        return;
+      }
+      const logs = data.recent_audit || [];
+      if (!logs.length) {
+        auditBox.innerHTML = renderEmptyHtml('Belum Ada Aktivitas', 'Aktivitas login, perubahan peran, dan pengaturan akan muncul di sini.');
+        return;
+      }
+      auditBox.innerHTML = logs.map(l =>
+        `<div style="padding:6px 0;border-bottom:1px solid #f1f5f9;"><strong>${escapeHtml(l.action)}</strong> — ${escapeHtml(l.target || '-')} <span class="muted">(${escapeHtml(formatDateShort(l.created_at))})</span></div>`
+      ).join('');
+    } catch (err) {
+      $('statTotalStaff').textContent = '-';
+      $('statActiveUsers').textContent = '-';
+      $('statInactiveUsers').textContent = '-';
+      $('statRolesUsed').textContent = '-';
+      auditBox.innerHTML = renderErrorHtml(err.message, 'retryDashboardBtn');
+      bindRetry('retryDashboardBtn', loadDashboard);
     }
-    const logs = data.recent_audit || [];
-    if (!logs.length) {
-      $('recentAuditBox').innerHTML = '<span class="muted">Belum ada aktivitas tercatat.</span>';
-      return;
-    }
-    $('recentAuditBox').innerHTML = logs.map(l =>
-      `<div style="padding:6px 0;border-bottom:1px solid #f1f5f9;"><strong>${escapeHtml(l.action)}</strong> — ${escapeHtml(l.target || '-')} <span class="muted">(${escapeHtml(formatDateShort(l.created_at))})</span></div>`
-    ).join('');
   }
 
   async function loadStaff() {
-    const list = await window.SP_API.call('list_staff');
-    state.staffList = list || [];
-    const isServer = hasRole('SERVER');
     const tbody = $('staffTableBody');
-    if (!state.staffList.length) {
-      tbody.innerHTML = '<tr><td colspan="5" class="muted">Belum ada data staf.</td></tr>';
-      return;
+    tbody.innerHTML = `<tr><td colspan="5">${renderLoadingHtml('Memuat direktori guru & staf...')}</td></tr>`;
+
+    try {
+      const list = await window.SP_API.call('list_staff');
+      state.staffList = list || [];
+      const isServer = hasRole('SERVER');
+      if (!state.staffList.length) {
+        tbody.innerHTML = `<tr><td colspan="5">${renderEmptyHtml('Belum Ada Data Staf', 'Tambahkan guru atau staf baru melalui formulir di atas.')}</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = state.staffList.map(u => {
+        const roleBadges = (u.roles || []).map(r => `<span class="badge">${escapeHtml(r)}</span>`).join('');
+        const statusBadge = u.is_active
+          ? '<span class="badge">Aktif</span>'
+          : '<span class="badge badge-off">Nonaktif</span>';
+        const tempNote = u.must_change_password
+          ? '<div class="badge badge-warn">Wajib ganti password</div>'
+          : '';
+        const actions = isServer ? `
+          <button class="btn btn-outline btn-sm" data-toggle-user="${escapeHtml(u.user_id)}" data-active="${u.is_active ? '0' : '1'}">${u.is_active ? 'Nonaktifkan' : 'Aktifkan'}</button>
+          <button class="btn btn-outline btn-sm" data-reset-user="${escapeHtml(u.user_id)}">Reset Pass</button>
+        ` : '<span class="muted">-</span>';
+        return `
+          <tr>
+            <td><strong>${escapeHtml(u.full_name)}</strong><div class="muted">@${escapeHtml(u.username)}</div></td>
+            <td>${escapeHtml(u.employment_status || '-')}<div class="muted">${escapeHtml(u.education || '')}</div></td>
+            <td>${roleBadges}</td>
+            <td>${statusBadge}${tempNote}</td>
+            <td>${actions}</td>
+          </tr>
+        `;
+      }).join('');
+
+      tbody.querySelectorAll('[data-toggle-user]').forEach(btn => {
+        btn.onclick = async () => {
+          btn.disabled = true;
+          try {
+            await window.SP_API.call('toggle_user_status', {
+              target_user_id: btn.dataset.toggleUser,
+              is_active: btn.dataset.active === '1'
+            });
+            toast('Status akun diperbarui.');
+            state.staffList = [];
+            loadStaff();
+          } catch (err) {
+            btn.disabled = false;
+            toast(err.message, 'err');
+          }
+        };
+      });
+
+      tbody.querySelectorAll('[data-reset-user]').forEach(btn => {
+        btn.onclick = async () => {
+          btn.disabled = true;
+          try {
+            const res = await window.SP_API.call('reset_staff_password', {
+              target_user_id: btn.dataset.resetUser
+            });
+            toast('Password sementara baru dibuat (berlaku 7 hari).');
+            showSecret('Password Sementara Baru (Berlaku 7 Hari)', res.temp_password);
+            state.staffList = [];
+            loadStaff();
+          } catch (err) {
+            btn.disabled = false;
+            toast(err.message, 'err');
+          }
+        };
+      });
+    } catch (err) {
+      tbody.innerHTML = `<tr><td colspan="5">${renderErrorHtml(err.message, 'retryStaffBtn')}</td></tr>`;
+      bindRetry('retryStaffBtn', loadStaff);
     }
-    tbody.innerHTML = state.staffList.map(u => {
-      const roleBadges = (u.roles || []).map(r => `<span class="badge">${escapeHtml(r)}</span>`).join('');
-      const statusBadge = u.is_active
-        ? '<span class="badge">Aktif</span>'
-        : '<span class="badge badge-off">Nonaktif</span>';
-      const tempNote = u.must_change_password
-        ? '<div class="badge badge-warn">Wajib ganti password</div>'
-        : '';
-      const actions = isServer ? `
-        <button class="btn btn-outline btn-sm" data-toggle-user="${escapeHtml(u.user_id)}" data-active="${u.is_active ? '0' : '1'}">${u.is_active ? 'Nonaktifkan' : 'Aktifkan'}</button>
-        <button class="btn btn-outline btn-sm" data-reset-user="${escapeHtml(u.user_id)}">Reset Pass</button>
-      ` : '<span class="muted">-</span>';
-      return `
-        <tr>
-          <td><strong>${escapeHtml(u.full_name)}</strong><div class="muted">@${escapeHtml(u.username)}</div></td>
-          <td>${escapeHtml(u.employment_status || '-')}<div class="muted">${escapeHtml(u.education || '')}</div></td>
-          <td>${roleBadges}</td>
-          <td>${statusBadge}${tempNote}</td>
-          <td>${actions}</td>
-        </tr>
-      `;
-    }).join('');
-
-    tbody.querySelectorAll('[data-toggle-user]').forEach(btn => {
-      btn.onclick = async () => {
-        try {
-          await window.SP_API.call('toggle_user_status', {
-            target_user_id: btn.dataset.toggleUser,
-            is_active: btn.dataset.active === '1'
-          });
-          toast('Status akun diperbarui.');
-          state.staffList = [];
-          loadStaff();
-        } catch (err) {
-          toast(err.message, 'err');
-        }
-      };
-    });
-
-    tbody.querySelectorAll('[data-reset-user]').forEach(btn => {
-      btn.onclick = async () => {
-        try {
-          const res = await window.SP_API.call('reset_staff_password', {
-            target_user_id: btn.dataset.resetUser
-          });
-          toast('Password sementara baru dibuat (berlaku 7 hari).');
-          showSecret('Password Sementara Baru (Berlaku 7 Hari)', res.temp_password);
-          state.staffList = [];
-          loadStaff();
-        } catch (err) {
-          toast(err.message, 'err');
-        }
-      };
-    });
   }
 
   async function loadRolesPage() {
-    if (!state.staffList.length) {
-      state.staffList = await window.SP_API.call('list_staff');
-    }
     const sel = $('roleTargetUser');
+    const form = $('assignRolesForm');
+    if (!state.staffList.length) {
+      sel.innerHTML = '<option value="">Memuat daftar pegawai...</option>';
+      sel.disabled = true;
+      try {
+        state.staffList = await window.SP_API.call('list_staff');
+      } catch (err) {
+        sel.innerHTML = '<option value="">Gagal memuat pegawai</option>';
+        toast(err.message || 'Gagal memuat daftar pegawai.', 'err');
+        return;
+      } finally {
+        sel.disabled = false;
+      }
+    }
+
+    if (!state.staffList.length) {
+      sel.innerHTML = '<option value="">Belum ada pegawai</option>';
+      if (form) form.querySelector('button[type="submit"]').disabled = true;
+      return;
+    }
+    if (form) form.querySelector('button[type="submit"]').disabled = false;
+
     sel.innerHTML = state.staffList.map(u =>
       `<option value="${escapeHtml(u.user_id)}">${escapeHtml(u.full_name)} (@${escapeHtml(u.username)})</option>`
     ).join('');
@@ -254,30 +338,43 @@
   }
 
   async function loadSettings() {
-    const s = await window.SP_API.call('get_institution_settings');
     const f = $('settingsForm');
-    f.institution_name.value = s.institution_name || '';
-    f.address.value = s.address || '';
-    f.phone.value = s.phone || '';
-    f.academic_year.value = s.academic_year || '';
+    setFormLoading(f, true, 'Memuat...');
+    try {
+      const s = await window.SP_API.call('get_institution_settings');
+      f.institution_name.value = s.institution_name || '';
+      f.address.value = s.address || '';
+      f.phone.value = s.phone || '';
+      f.academic_year.value = s.academic_year || '';
+    } catch (err) {
+      toast(err.message || 'Gagal memuat pengaturan lembaga.', 'err');
+    } finally {
+      setFormLoading(f, false);
+    }
   }
 
   async function loadAudit() {
-    const logs = await window.SP_API.call('list_audit_logs');
     const tbody = $('auditTableBody');
-    if (!logs.length) {
-      tbody.innerHTML = '<tr><td colspan="5" class="muted">Belum ada audit log.</td></tr>';
-      return;
+    tbody.innerHTML = `<tr><td colspan="5">${renderLoadingHtml('Memuat audit log...')}</td></tr>`;
+    try {
+      const logs = await window.SP_API.call('list_audit_logs');
+      if (!logs.length) {
+        tbody.innerHTML = `<tr><td colspan="5">${renderEmptyHtml('Belum Ada Audit Log', 'Semua aktivitas penting lembaga akan tercatat otomatis di sini.')}</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = logs.map(l => `
+        <tr>
+          <td>${escapeHtml(formatDateShort(l.created_at))}</td>
+          <td>${escapeHtml(l.actor_username || l.actor_user_id || '-')}</td>
+          <td><span class="badge">${escapeHtml(l.action)}</span></td>
+          <td>${escapeHtml(l.target || '-')}</td>
+          <td class="muted">${escapeHtml(l.metadata_json || '-')}</td>
+        </tr>
+      `).join('');
+    } catch (err) {
+      tbody.innerHTML = `<tr><td colspan="5">${renderErrorHtml(err.message, 'retryAuditBtn')}</td></tr>`;
+      bindRetry('retryAuditBtn', loadAudit);
     }
-    tbody.innerHTML = logs.map(l => `
-      <tr>
-        <td>${escapeHtml(formatDateShort(l.created_at))}</td>
-        <td>${escapeHtml(l.actor_username || l.actor_user_id || '-')}</td>
-        <td><span class="badge">${escapeHtml(l.action)}</span></td>
-        <td>${escapeHtml(l.target || '-')}</td>
-        <td class="muted">${escapeHtml(l.metadata_json || '-')}</td>
-      </tr>
-    `).join('');
   }
 
   function fillProfileForm() {
@@ -310,6 +407,7 @@
 
   $('loginForm').onsubmit = async (e) => {
     e.preventDefault();
+    setFormLoading(e.target, true, 'Masuk...');
     try {
       const fd = new FormData(e.target);
       const data = await window.SP_API.call('login', Object.fromEntries(fd.entries()));
@@ -320,11 +418,14 @@
       toast('Login berhasil.');
     } catch (err) {
       toast(err.message, 'err');
+    } finally {
+      setFormLoading(e.target, false);
     }
   };
 
   $('registerForm').onsubmit = async (e) => {
     e.preventDefault();
+    setFormLoading(e.target, true, 'Mendaftarkan...');
     try {
       const fd = new FormData(e.target);
       const data = await window.SP_API.call('register_institution', Object.fromEntries(fd.entries()));
@@ -335,11 +436,14 @@
       showSecret('Kode Pemulihan SERVER (Simpan Sekali Ini)', data.recovery_code);
     } catch (err) {
       toast(err.message, 'err');
+    } finally {
+      setFormLoading(e.target, false);
     }
   };
 
   $('recoveryForm').onsubmit = async (e) => {
     e.preventDefault();
+    setFormLoading(e.target, true, 'Memulihkan...');
     try {
       const fd = new FormData(e.target);
       const res = await window.SP_API.call('recover_server', Object.fromEntries(fd.entries()));
@@ -350,11 +454,14 @@
       document.querySelector('[data-auth-tab="login"]').click();
     } catch (err) {
       toast(err.message, 'err');
+    } finally {
+      setFormLoading(e.target, false);
     }
   };
 
   $('forcePassForm').onsubmit = async (e) => {
     e.preventDefault();
+    setFormLoading(e.target, true, 'Menyimpan...');
     try {
       const fd = new FormData(e.target);
       await window.SP_API.call('change_password_forced', Object.fromEntries(fd.entries()));
@@ -363,11 +470,14 @@
       toast('Password berhasil diperbarui.');
     } catch (err) {
       toast(err.message, 'err');
+    } finally {
+      setFormLoading(e.target, false);
     }
   };
 
   $('createStaffForm').onsubmit = async (e) => {
     e.preventDefault();
+    setFormLoading(e.target, true, 'Membuat akun...');
     try {
       const fd = new FormData(e.target);
       const payload = Object.fromEntries(fd.entries());
@@ -382,11 +492,14 @@
       loadStaff();
     } catch (err) {
       toast(err.message, 'err');
+    } finally {
+      setFormLoading(e.target, false);
     }
   };
 
   $('assignRolesForm').onsubmit = async (e) => {
     e.preventDefault();
+    setFormLoading(e.target, true, 'Menyimpan...');
     try {
       const fd = new FormData(e.target);
       const target_user_id = fd.get('target_user_id');
@@ -399,11 +512,14 @@
       loadRolesPage();
     } catch (err) {
       toast(err.message, 'err');
+    } finally {
+      setFormLoading(e.target, false);
     }
   };
 
   $('settingsForm').onsubmit = async (e) => {
     e.preventDefault();
+    setFormLoading(e.target, true, 'Menyimpan...');
     try {
       const fd = new FormData(e.target);
       const payload = Object.fromEntries(fd.entries());
@@ -415,11 +531,14 @@
       toast('Pengaturan lembaga diperbarui.');
     } catch (err) {
       toast(err.message, 'err');
+    } finally {
+      setFormLoading(e.target, false);
     }
   };
 
   $('profileForm').onsubmit = async (e) => {
     e.preventDefault();
+    setFormLoading(e.target, true, 'Menyimpan...');
     try {
       const fd = new FormData(e.target);
       const payload = Object.fromEntries(fd.entries());
@@ -429,11 +548,14 @@
       toast('Profil berhasil diperbarui.');
     } catch (err) {
       toast(err.message, 'err');
+    } finally {
+      setFormLoading(e.target, false);
     }
   };
 
   $('changePassForm').onsubmit = async (e) => {
     e.preventDefault();
+    setFormLoading(e.target, true, 'Mengganti...');
     try {
       const fd = new FormData(e.target);
       await window.SP_API.call('change_password', Object.fromEntries(fd.entries()));
@@ -441,14 +563,20 @@
       toast('Password berhasil diganti.');
     } catch (err) {
       toast(err.message, 'err');
+    } finally {
+      setFormLoading(e.target, false);
     }
   };
 
   $('logoutBtn').onclick = async () => {
+    const btn = $('logoutBtn');
+    btn.disabled = true;
     try {
       await window.SP_API.call('logout');
     } catch (err) {
       console.warn('Logout server warning:', err);
+    } finally {
+      btn.disabled = false;
     }
     window.SP_API.setToken('');
     state.session = null;
