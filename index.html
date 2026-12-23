@@ -139,6 +139,40 @@
     </div>
   </div>
 
+  <!-- EDIT STAFF MODAL (SERVER ONLY) -->
+  <div id="editStaffModal" class="modal-backdrop modal-backdrop-top hidden">
+    <div class="card modal-card" style="max-width:680px;max-height:90vh;overflow:auto;">
+      <h3>Edit Data Guru / Staf</h3>
+      <form id="editStaffForm">
+        <input type="hidden" name="target_user_id" />
+        <div class="form-grid">
+          <div><label>Nama Lengkap</label><input name="full_name" required /></div>
+          <div><label>Tempat Lahir</label><input name="birth_place" /></div>
+          <div><label>Tanggal Lahir</label><input type="date" name="birth_date" /></div>
+          <div>
+            <label>Jenis Kelamin</label>
+            <select name="gender"><option value="">-</option><option>Laki-laki</option><option>Perempuan</option></select>
+          </div>
+          <div><label>Telepon</label><input name="phone" /></div>
+          <div><label>Email</label><input type="email" name="email" /></div>
+          <div><label>Alamat</label><input name="address" /></div>
+          <div><label>TMT</label><input type="date" name="tmt" /></div>
+          <div><label>Pendidikan</label><input name="education" /></div>
+          <div><label>Status Kepegawaian</label><input name="employment_status" placeholder="GTY / PNS / PPPK / Honorer" /></div>
+          <div><label>No. Identitas (Opsional)</label><input name="staff_number" /></div>
+        </div>
+        <div style="margin-top:10px;">
+          <label>Catatan Administrasi</label>
+          <input name="admin_notes" />
+        </div>
+        <div style="display:flex;gap:8px;margin-top:14px;justify-content:flex-end;">
+          <button id="cancelEditStaffBtn" class="btn btn-outline" type="button">Batal</button>
+          <button class="btn btn-teal" type="submit">Simpan Perubahan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- APP SHELL -->
   <div id="appShell" class="app-shell hidden">
     <aside class="sidebar">
