@@ -113,8 +113,8 @@
   </section>
 
   <!-- FORCE CHANGE PASSWORD MODAL -->
-  <div id="forcePassModal" class="hidden" style="position:fixed;inset:0;background:rgba(15,35,66,.7);display:grid;place-items:center;z-index:120;padding:16px;">
-    <div class="card" style="max-width:420px;width:100%;">
+  <div id="forcePassModal" class="modal-backdrop hidden">
+    <div class="card modal-card">
       <h3>Wajib Ganti Password Sementara</h3>
       <p class="muted">Anda login menggunakan password sementara. Buat password baru sebelum melanjutkan.</p>
       <form id="forcePassForm">
@@ -130,8 +130,8 @@
   </div>
 
   <!-- ONE-TIME SECRET MODAL -->
-  <div id="secretModal" class="hidden" style="position:fixed;inset:0;background:rgba(15,35,66,.7);display:grid;place-items:center;z-index:130;padding:16px;">
-    <div class="card" style="max-width:460px;width:100%;">
+  <div id="secretModal" class="modal-backdrop modal-backdrop-top hidden">
+    <div class="card modal-card modal-card-lg">
       <h3 id="secretTitle">Kode Rahasia (Tampil Sekali)</h3>
       <p class="alert alert-info">Salin dan simpan kode ini di tempat aman. Sistem tidak menampilkannya lagi.</p>
       <pre id="secretValue" style="background:#0f2342;color:#5eead4;padding:14px;border-radius:8px;font-size:15px;overflow:auto;"></pre>
@@ -299,7 +299,7 @@
           <div class="card">
             <h3>Audit Log Lembaga</h3>
             <div class="table-wrap">
-              <table>
+              <table class="audit-table">
                 <thead>
                   <tr><th>Waktu</th><th>Aktor</th><th>Tindakan</th><th>Target</th><th>Metadata</th></tr>
                 </thead>
@@ -346,7 +346,19 @@
   <script src="assets/js/app.js"></script>
   <script>
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').then((reg) => {
+          reg.addEventListener('updatefound', () => {
+            const newWorker = reg.installing;
+            if (!newWorker) return;
+            newWorker.addEventListener('statechange', () => {
+              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                window.location.reload();
+              }
+            });
+          });
+        }).catch(() => {});
+      });
     }
   </script>
 </body>

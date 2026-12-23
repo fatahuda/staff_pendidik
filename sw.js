@@ -1,4 +1,4 @@
-const CACHE_NAME = 'staff-pendidik-fase1-v2';
+const CACHE_NAME = 'staff-pendidik-fase1-v3';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -27,12 +27,40 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url);
+  const req = event.request;
+  if (req.method !== 'GET') return;
+
+  const url = new URL(req.url);
   // Jangan cache panggilan API Apps Script / data sensitif
   if (url.hostname.includes('script.google.com') || url.hostname.includes('googleusercontent.com')) {
     return;
   }
+
+  // Network-first untuk HTML, JS, dan CSS agar update dari GitHub langsung terambil
+  const isAppAsset =
+    req.mode === 'navigate' ||
+    url.pathname.endsWith('.html') ||
+    url.pathname.endsWith('.js') ||
+    url.pathname.endsWith('.css') ||
+    url.pathname.endsWith('.json');
+
+  if (isAppAsset) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.status === 200 && res.type === 'basic') {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req))
+    );
+    return;
+  }
+
+  // Cache-first untuk aset statis lain (ikon, gambar, dll.)
   event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request))
+    caches.match(req).then((cached) => cached || fetch(req))
   );
 });
