@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Staff Pendidik — Fase 1</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0f2342" />
+  <link rel="stylesheet" href="assets/css/styles.css" />
+</head>
+<body>
+  <div id="toastArea" style="position:fixed;top:14px;right:14px;z-index:99;max-width:360px;"></div>
+
+  <!-- AUTH VIEW -->
+  <section id="authView" class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-badge">SP</div>
+        <div>
+          <div style="font-weight:800;font-size:18px;color:#0f2342;">Staff Pendidik</div>
+          <div class="muted">Manajemen Staf & Pendidik Multi-Lembaga (Fase 1)</div>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <button class="tab-btn active" data-auth-tab="login">Login</button>
+        <button class="tab-btn" data-auth-tab="register">Daftar Lembaga</button>
+        <button class="tab-btn" data-auth-tab="recovery">Pemulihan SERVER</button>
+      </div>
+
+      <!-- Login -->
+      <form id="loginForm">
+        <div class="form-grid" style="grid-template-columns:1fr;">
+          <div>
+            <label>Kode Lembaga</label>
+            <input name="institution_code" placeholder="contoh: MAQODIRIYAH" required />
+          </div>
+          <div>
+            <label>Username</label>
+            <input name="username" placeholder="username" required />
+          </div>
+          <div>
+            <label>Password</label>
+            <input type="password" name="password" placeholder="password" required />
+          </div>
+          <button class="btn btn-primary" type="submit">Masuk</button>
+        </div>
+      </form>
+
+      <!-- Register Lembaga -->
+      <form id="registerForm" class="hidden">
+        <div class="form-grid" style="grid-template-columns:1fr;">
+          <div>
+            <label>Kode Undangan Platform (sekali pakai)</label>
+            <input name="invite_code" placeholder="INV-XXXX" required />
+          </div>
+          <div>
+            <label>Nama Lembaga</label>
+            <input name="institution_name" placeholder="contoh: MA QODIRIYAH" required />
+          </div>
+          <div>
+            <label>Kode Lembaga Unik</label>
+            <input name="institution_code" placeholder="contoh: MAQODIRIYAH" required />
+          </div>
+          <div>
+            <label>Nama Lengkap Pengelola / SERVER</label>
+            <input name="full_name" required />
+          </div>
+          <div>
+            <label>Username SERVER</label>
+            <input name="username" required />
+          </div>
+          <div>
+            <label>Password SERVER (min. 8 karakter)</label>
+            <input type="password" name="password" minlength="8" required />
+          </div>
+          <button class="btn btn-teal" type="submit">Daftarkan Lembaga & Buat SERVER</button>
+        </div>
+      </form>
+
+      <!-- Recovery SERVER -->
+      <form id="recoveryForm" class="hidden">
+        <div class="form-grid" style="grid-template-columns:1fr;">
+          <div>
+            <label>Kode Lembaga</label>
+            <input name="institution_code" required />
+          </div>
+          <div>
+            <label>Username SERVER</label>
+            <input name="username" required />
+          </div>
+          <div>
+            <label>Kode Pemulihan SERVER</label>
+            <input name="recovery_code" required />
+          </div>
+          <div>
+            <label>Password Baru (min. 8 karakter)</label>
+            <input type="password" name="new_password" minlength="8" required />
+          </div>
+          <button class="btn btn-primary" type="submit">Pulihkan Akun SERVER</button>
+        </div>
+      </form>
+
+      <hr style="margin:18px 0;border:0;border-top:1px solid #e2e8f0;" />
+      <div>
+        <label>URL Web App Google Apps Script</label>
+        <div style="display:flex;gap:8px;">
+          <input id="apiUrlInput" placeholder="https://script.google.com/macros/s/.../exec" />
+          <button id="saveApiUrlBtn" class="btn btn-outline btn-sm" type="button">Simpan</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FORCE CHANGE PASSWORD MODAL -->
+  <div id="forcePassModal" class="hidden" style="position:fixed;inset:0;background:rgba(15,35,66,.7);display:grid;place-items:center;z-index:120;padding:16px;">
+    <div class="card" style="max-width:420px;width:100%;">
+      <h3>Wajib Ganti Password Sementara</h3>
+      <p class="muted">Anda login menggunakan password sementara. Buat password baru sebelum melanjutkan.</p>
+      <form id="forcePassForm">
+        <div class="form-grid" style="grid-template-columns:1fr;">
+          <div>
+            <label>Password Baru (min. 8 karakter)</label>
+            <input type="password" name="new_password" minlength="8" required />
+          </div>
+          <button class="btn btn-teal" type="submit">Simpan Password Baru</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ONE-TIME SECRET MODAL -->
+  <div id="secretModal" class="hidden" style="position:fixed;inset:0;background:rgba(15,35,66,.7);display:grid;place-items:center;z-index:130;padding:16px;">
+    <div class="card" style="max-width:460px;width:100%;">
+      <h3 id="secretTitle">Kode Rahasia (Tampil Sekali)</h3>
+      <p class="alert alert-info">Salin dan simpan kode ini di tempat aman. Sistem tidak menampilkannya lagi.</p>
+      <pre id="secretValue" style="background:#0f2342;color:#5eead4;padding:14px;border-radius:8px;font-size:15px;overflow:auto;"></pre>
+      <button id="closeSecretBtn" class="btn btn-primary" type="button">Saya Sudah Menyimpannya</button>
+    </div>
+  </div>
+
+  <!-- APP SHELL -->
+  <div id="appShell" class="app-shell hidden">
+    <aside class="sidebar">
+      <div id="sidebarInstitution" class="sidebar-title">Staff Pendidik</div>
+      <nav id="sidebarNav" class="nav-list"></nav>
+      <button id="logoutBtn" class="btn btn-outline" style="color:#fff;border-color:rgba(255,255,255,.25);margin-top:10px;" type="button">Keluar</button>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div>
+          <strong id="headerInstitution">Staff Pendidik</strong>
+          <div id="headerUserMeta" class="muted"></div>
+        </div>
+        <div id="headerRoleBadges"></div>
+      </header>
+
+      <main class="content">
+        <!-- DASHBOARD -->
+        <section id="page-dashboard" class="page">
+          <div class="grid-stats">
+            <div class="card"><div class="muted">Total Guru & Staf</div><div id="statTotalStaff" class="stat-val">0</div></div>
+            <div class="card"><div class="muted">Akun Aktif</div><div id="statActiveUsers" class="stat-val">0</div></div>
+            <div class="card"><div class="muted">Akun Nonaktif</div><div id="statInactiveUsers" class="stat-val">0</div></div>
+            <div class="card"><div class="muted">Peran Terpakai</div><div id="statRolesUsed" class="stat-val">0</div></div>
+          </div>
+          <div class="card">
+            <h3>Menu Aktif Sesuai Peran Anda</h3>
+            <div id="aggregatedMenuInfo" class="muted"></div>
+          </div>
+          <div class="card">
+            <h3>Aktivitas Terbaru</h3>
+            <div id="recentAuditBox" class="muted">Memuat...</div>
+          </div>
+        </section>
+
+        <!-- STAFF -->
+        <section id="page-staff" class="page hidden">
+          <div id="createStaffCard" class="card hidden">
+            <h3>Tambah Guru / Staf (Khusus SERVER)</h3>
+            <form id="createStaffForm">
+              <div class="form-grid">
+                <div><label>Nama Lengkap</label><input name="full_name" required /></div>
+                <div><label>Username</label><input name="username" required /></div>
+                <div><label>Tempat Lahir</label><input name="birth_place" /></div>
+                <div><label>Tanggal Lahir</label><input type="date" name="birth_date" /></div>
+                <div>
+                  <label>Jenis Kelamin</label>
+                  <select name="gender"><option value="">-</option><option>Laki-laki</option><option>Perempuan</option></select>
+                </div>
+                <div><label>Telepon</label><input name="phone" /></div>
+                <div><label>Email</label><input type="email" name="email" /></div>
+                <div><label>Alamat</label><input name="address" /></div>
+                <div><label>TMT</label><input type="date" name="tmt" /></div>
+                <div><label>Pendidikan</label><input name="education" /></div>
+                <div><label>Status Kepegawaian</label><input name="employment_status" placeholder="GTY / PNS / PPPK / Honorer" /></div>
+                <div><label>No. Identitas (Opsional)</label><input name="staff_number" /></div>
+                <div><label>Peran Utama</label><select id="primaryRoleSelect" name="primary_role" required></select></div>
+              </div>
+              <div style="margin-top:10px;">
+                <label>Peran Tambahan (tidak boleh duplikat)</label>
+                <div id="extraRolesPicker" class="roles-picker"></div>
+              </div>
+              <div style="margin-top:10px;">
+                <label>Catatan Administrasi</label>
+                <input name="admin_notes" />
+              </div>
+              <button class="btn btn-teal" style="margin-top:12px;" type="submit">Buat Akun & Password Sementara</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <h3>Direktori Guru & Staf</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Nama / Username</th>
+                    <th>Kepegawaian</th>
+                    <th>Peran Aktif</th>
+                    <th>Status & Aktivasi</th>
+                    <th>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="staffTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ROLES / JABATAN -->
+        <section id="page-roles" class="page hidden">
+          <div class="card">
+            <h3>Manajemen Jabatan & Pemindahan Peran</h3>
+            <p class="muted">Perubahan peran langsung berlaku di backend. Pemindahan jabatan dicatat ke Audit Log.</p>
+            <form id="assignRolesForm">
+              <div class="form-grid">
+                <div>
+                  <label>Pilih Pegawai</label>
+                  <select id="roleTargetUser" name="target_user_id" required></select>
+                </div>
+                <div>
+                  <label>Peran Utama</label>
+                  <select id="rolePrimarySelect" name="primary_role" required></select>
+                </div>
+              </div>
+              <div style="margin-top:10px;">
+                <label>Daftar Peran Aktif (centang satu atau lebih, tanpa duplikat)</label>
+                <div id="manageRolesPicker" class="roles-picker"></div>
+              </div>
+              <button class="btn btn-primary" style="margin-top:12px;" type="submit">Simpan Peran Pegawai</button>
+            </form>
+          </div>
+        </section>
+
+        <!-- SETTINGS -->
+        <section id="page-settings" class="page hidden">
+          <div class="card">
+            <h3>Pengaturan Lembaga (Khusus SERVER)</h3>
+            <form id="settingsForm">
+              <div class="form-grid">
+                <div><label>Nama Lembaga</label><input name="institution_name" required /></div>
+                <div><label>Alamat Lembaga</label><input name="address" /></div>
+                <div><label>Telepon Lembaga</label><input name="phone" /></div>
+                <div><label>Tahun Ajaran Aktif</label><input name="academic_year" placeholder="2026/2027" /></div>
+              </div>
+              <button class="btn btn-teal" style="margin-top:12px;" type="submit">Simpan Pengaturan</button>
+            </form>
+          </div>
+        </section>
+
+        <!-- PERMISSIONS MATRIX -->
+        <section id="page-permissions" class="page hidden">
+          <div class="card">
+            <h3>Matriks Izin Fase 1</h3>
+            <p class="muted">Rumus: <code>Akses = Permission AND Scope AND Tenant</code>. SERVER dan KEPALA SEKOLAH terpisah.</p>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Tindakan</th><th>SERVER</th><th>KEPALA SEKOLAH</th><th>Peran Lain</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>Buat/nonaktifkan akun, atur peran</td><td>Ya</td><td>Tidak</td><td>Tidak</td></tr>
+                  <tr><td>Lihat direktori (nama, jabatan)</td><td>Ya</td><td>Ya</td><td>Ya</td></tr>
+                  <tr><td>Lihat data pribadi lengkap staf</td><td>Ya</td><td>Ya</td><td>Milik sendiri</td></tr>
+                  <tr><td>Ubah data kepegawaian staf</td><td>Ya</td><td>Tidak</td><td>Tidak</td></tr>
+                  <tr><td>Ubah profil kontak sendiri</td><td>Ya</td><td>Ya</td><td>Ya</td></tr>
+                  <tr><td>Ubah pengaturan lembaga</td><td>Ya</td><td>Tidak</td><td>Tidak</td></tr>
+                  <tr><td>Lihat audit log</td><td>Ya</td><td>Tidak</td><td>Tidak</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- AUDIT LOG -->
+        <section id="page-audit" class="page hidden">
+          <div class="card">
+            <h3>Audit Log Lembaga</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Waktu</th><th>Aktor</th><th>Tindakan</th><th>Target</th><th>Metadata</th></tr>
+                </thead>
+                <tbody id="auditTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- PROFILE -->
+        <section id="page-profile" class="page hidden">
+          <div class="card">
+            <h3>Profil Saya</h3>
+            <form id="profileForm">
+              <div class="form-grid">
+                <div><label>Nama Lengkap</label><input name="full_name" required /></div>
+                <div><label>Telepon</label><input name="phone" /></div>
+                <div><label>Email</label><input type="email" name="email" /></div>
+                <div><label>Alamat</label><input name="address" /></div>
+              </div>
+              <button class="btn btn-primary" style="margin-top:12px;" type="submit">Perbarui Profil</button>
+            </form>
+          </div>
+          <div class="card">
+            <h3>Ganti Password</h3>
+            <form id="changePassForm">
+              <div class="form-grid">
+                <div><label>Password Lama</label><input type="password" name="old_password" required /></div>
+                <div><label>Password Baru (min. 8 karakter)</label><input type="password" name="new_password" minlength="8" required /></div>
+              </div>
+              <button class="btn btn-teal" style="margin-top:12px;" type="submit">Ganti Password</button>
+            </form>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <nav id="bottomNav" class="bottom-nav"></nav>
+  </div>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/roles.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+    }
+  </script>
+</body>
+</html>
