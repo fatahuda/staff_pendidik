@@ -261,7 +261,7 @@
             <h3>Direktori Guru & Staf</h3>
             <div class="table-wrap">
               <table>
-                <thead>
+                <thead id="staffTableHead">
                   <tr>
                     <th>Nama / Username</th>
                     <th>Kepegawaian</th>
@@ -378,6 +378,19 @@
                 <div><label>Password Baru (min. 8 karakter)</label><input type="password" name="new_password" minlength="8" required /></div>
               </div>
               <button class="btn btn-teal" style="margin-top:12px;" type="submit">Ganti Password</button>
+            </form>
+          </div>
+          <div id="recoveryCodeCard" class="card hidden">
+            <h3>Kode Pemulihan SERVER</h3>
+            <p class="muted">Buat ulang kode pemulihan sekali pakai untuk akun SERVER Anda. Kode lama akan langsung tidak berlaku.</p>
+            <form id="generateRecoveryForm">
+              <div class="form-grid" style="grid-template-columns:1fr;">
+                <div>
+                  <label>Password Saat Ini</label>
+                  <input type="password" name="current_password" placeholder="Masukkan password saat ini" required />
+                </div>
+              </div>
+              <button class="btn btn-danger" style="margin-top:12px;" type="submit">Buat Ulang Kode Pemulihan</button>
             </form>
           </div>
         </section>
