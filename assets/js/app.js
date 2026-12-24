@@ -136,6 +136,16 @@
     });
   }
 
+  function syncRolePickerToUser(userId) {
+    const u = state.staffList.find(x => x.user_id === userId);
+    if (!u) return;
+    $('rolePrimarySelect').value = u.primary_role || 'GURU_MAPEL';
+    const set = new Set(u.roles || []);
+    $('manageRolesPicker').querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = set.has(cb.value);
+    });
+  }
+
   function getAllowedPages() {
     const isServer = hasRole('SERVER');
     const pages = [
@@ -414,17 +424,8 @@
       `<option value="${escapeHtml(u.user_id)}">${escapeHtml(u.full_name)} (@${escapeHtml(u.username)})</option>`
     ).join('');
 
-    const syncPicker = () => {
-      const u = state.staffList.find(x => x.user_id === sel.value);
-      if (!u) return;
-      $('rolePrimarySelect').value = u.primary_role || 'GURU_MAPEL';
-      const set = new Set(u.roles || []);
-      $('manageRolesPicker').querySelectorAll('input[type="checkbox"]').forEach(cb => {
-        cb.checked = set.has(cb.value);
-      });
-    };
-    sel.onchange = syncPicker;
-    syncPicker();
+    sel.onchange = () => syncRolePickerToUser(sel.value);
+    syncRolePickerToUser(sel.value);
   }
 
   async function loadSettings() {
@@ -665,7 +666,10 @@
         message: `Anda akan menetapkan peran SERVER untuk ${targetLabel}. Perubahan ini langsung berlaku di backend dan dicatat di Audit Log.`,
         roles
       });
-      if (!ok) return;
+      if (!ok) {
+        syncRolePickerToUser(target_user_id);
+        return;
+      }
     }
 
     setFormLoading(e.target, true, 'Menyimpan...');
