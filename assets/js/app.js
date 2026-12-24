@@ -242,16 +242,18 @@
     }).join('');
 
     $('createStaffCard').classList.toggle('hidden', !hasRole('SERVER'));
+    $('recoveryCodeCard').classList.toggle('hidden', !hasRole('SERVER'));
     $('authView').classList.add('hidden');
     $('appShell').classList.remove('hidden');
     closeMoreNav();
 
+    // Jangan memuat dashboard sebelum password sementara diganti
     if (s.must_change_password) {
       $('forcePassModal').classList.remove('hidden');
-    } else {
-      $('forcePassModal').classList.add('hidden');
+      return;
     }
 
+    $('forcePassModal').classList.add('hidden');
     switchPage('dashboard');
   }
 
@@ -298,23 +300,62 @@
   }
 
   async function loadStaff() {
+    const thead = $('staffTableHead');
     const tbody = $('staffTableBody');
-    tbody.innerHTML = `<tr><td colspan="5">${renderLoadingHtml('Memuat direktori guru & staf...')}</td></tr>`;
+    const isServer = hasRole('SERVER');
+    const canSeeFull = isServer || hasRole('KEPALA_SEKOLAH');
+    const colCount = canSeeFull ? 5 : 2;
+
+    if (canSeeFull) {
+      thead.innerHTML = `
+        <tr>
+          <th>Nama / Username</th>
+          <th>Kepegawaian</th>
+          <th>Peran Aktif</th>
+          <th>Status & Aktivasi</th>
+          <th>Aksi</th>
+        </tr>
+      `;
+    } else {
+      thead.innerHTML = `
+        <tr>
+          <th>Nama</th>
+          <th>Peran Aktif</th>
+        </tr>
+      `;
+    }
+
+    tbody.innerHTML = `<tr><td colspan="${colCount}">${renderLoadingHtml('Memuat direktori guru & staf...')}</td></tr>`;
 
     try {
       const list = await window.SP_API.call('list_staff');
       state.staffList = list || [];
-      const isServer = hasRole('SERVER');
       if (!state.staffList.length) {
-        tbody.innerHTML = `<tr><td colspan="5">${renderEmptyHtml('Belum Ada Data Staf', 'Tambahkan guru atau staf baru melalui formulir di atas.')}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="${colCount}">${renderEmptyHtml('Belum Ada Data Staf', 'Tambahkan guru atau staf baru melalui formulir di atas.')}</td></tr>`;
         return;
       }
+
       tbody.innerHTML = state.staffList.map(u => {
         const roleBadges = (u.roles || []).map(r => `<span class="badge">${escapeHtml(r)}</span>`).join('');
-        const statusBadge = u.is_active
-          ? '<span class="badge">Aktif</span>'
-          : '<span class="badge badge-off">Nonaktif</span>';
-        const tempNote = u.must_change_password
+
+        // Sembunyikan kolom yang tidak dikirim oleh backend (jangan tampilkan "Nonaktif")
+        if (!canSeeFull) {
+          const usernameLine = Object.prototype.hasOwnProperty.call(u, 'username') && u.username
+            ? `<div class="muted">@${escapeHtml(u.username)}</div>`
+            : '';
+          return `
+            <tr>
+              <td><strong>${escapeHtml(u.full_name)}</strong>${usernameLine}</td>
+              <td>${roleBadges}</td>
+            </tr>
+          `;
+        }
+
+        const hasActiveField = Object.prototype.hasOwnProperty.call(u, 'is_active');
+        const statusBadge = hasActiveField
+          ? (u.is_active ? '<span class="badge">Aktif</span>' : '<span class="badge badge-off">Nonaktif</span>')
+          : '';
+        const tempNote = (Object.prototype.hasOwnProperty.call(u, 'must_change_password') && u.must_change_password)
           ? '<div class="badge badge-warn">Wajib ganti password</div>'
           : '';
         const actions = isServer ? `
@@ -324,7 +365,7 @@
         ` : '<span class="muted">-</span>';
         return `
           <tr>
-            <td><strong>${escapeHtml(u.full_name)}</strong><div class="muted">@${escapeHtml(u.username)}</div></td>
+            <td><strong>${escapeHtml(u.full_name)}</strong><div class="muted">@${escapeHtml(u.username || '')}</div></td>
             <td>${escapeHtml(u.employment_status || '-')}<div class="muted">${escapeHtml(u.education || '')}</div></td>
             <td>${roleBadges}</td>
             <td>${statusBadge}${tempNote}</td>
@@ -332,6 +373,8 @@
           </tr>
         `;
       }).join('');
+
+      if (!isServer) return;
 
       tbody.querySelectorAll('[data-edit-user]').forEach(btn => {
         btn.onclick = () => {
@@ -391,7 +434,7 @@
         };
       });
     } catch (err) {
-      tbody.innerHTML = `<tr><td colspan="5">${renderErrorHtml(err.message, 'retryStaffBtn')}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${colCount}">${renderErrorHtml(err.message, 'retryStaffBtn')}</td></tr>`;
       bindRetry('retryStaffBtn', loadStaff);
     }
   }
@@ -421,7 +464,7 @@
     if (form) form.querySelector('button[type="submit"]').disabled = false;
 
     sel.innerHTML = state.staffList.map(u =>
-      `<option value="${escapeHtml(u.user_id)}">${escapeHtml(u.full_name)} (@${escapeHtml(u.username)})</option>`
+      `<option value="${escapeHtml(u.user_id)}">${escapeHtml(u.full_name)} (@${escapeHtml(u.username || '')})</option>`
     ).join('');
 
     sel.onchange = () => syncRolePickerToUser(sel.value);
@@ -474,6 +517,7 @@
     f.phone.value = state.session.phone || '';
     f.email.value = state.session.email || '';
     f.address.value = state.session.address || '';
+    $('recoveryCodeCard').classList.toggle('hidden', !hasRole('SERVER'));
   }
 
   async function performLogout() {
@@ -604,7 +648,9 @@
       await window.SP_API.call('change_password_forced', Object.fromEntries(fd.entries()));
       state.session.must_change_password = false;
       $('forcePassModal').classList.add('hidden');
+      e.target.reset();
       toast('Password berhasil diperbarui.');
+      switchPage('dashboard');
     } catch (err) {
       toast(err.message, 'err');
     } finally {
@@ -728,7 +774,25 @@
       const fd = new FormData(e.target);
       await window.SP_API.call('change_password', Object.fromEntries(fd.entries()));
       e.target.reset();
-      toast('Password berhasil diganti.');
+      toast('Password berhasil diganti. Semua sesi lain telah dicabut.');
+    } catch (err) {
+      toast(err.message, 'err');
+    } finally {
+      setFormLoading(e.target, false);
+    }
+  };
+
+  $('generateRecoveryForm').onsubmit = async (e) => {
+    e.preventDefault();
+    setFormLoading(e.target, true, 'Membuat kode...');
+    try {
+      const fd = new FormData(e.target);
+      const res = await window.SP_API.call('generate_recovery_code', Object.fromEntries(fd.entries()));
+      e.target.reset();
+      toast('Kode pemulihan baru berhasil dibuat.');
+      if (res && res.recovery_code) {
+        showSecret('Kode Pemulihan SERVER Baru (Simpan Sekali Ini)', res.recovery_code);
+      }
     } catch (err) {
       toast(err.message, 'err');
     } finally {
