@@ -30,6 +30,26 @@
     });
   }
 
+  // Konversi YYYY-MM-DD (dari input type="date") -> DD-MM-YYYY (untuk backend)
+  function toDDMMYYYY(val) {
+    const s = String(val || '').trim();
+    if (!s) return '';
+    if (/^\d{2}-\d{2}-\d{4}$/.test(s)) return s;
+    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+    return s;
+  }
+
+  // Konversi DD-MM-YYYY (dari backend) -> YYYY-MM-DD (untuk input type="date")
+  function toInputDate(val) {
+    const s = String(val || '').trim();
+    if (!s) return '';
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+    const m = s.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+    if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+    return '';
+  }
+
   function toast(msg, type = 'ok') {
     const div = document.createElement('div');
     div.className = 'alert ' + (type === 'err' ? 'alert-err' : type === 'info' ? 'alert-info' : 'alert-ok');
@@ -384,12 +404,12 @@
           f.target_user_id.value = u.user_id;
           f.full_name.value = u.full_name || '';
           f.birth_place.value = u.birth_place || '';
-          f.birth_date.value = u.birth_date ? String(u.birth_date).slice(0, 10) : '';
+          f.birth_date.value = toInputDate(u.birth_date);
           f.gender.value = u.gender || '';
           f.phone.value = u.phone || '';
           f.email.value = u.email || '';
           f.address.value = u.address || '';
-          f.tmt.value = u.tmt ? String(u.tmt).slice(0, 10) : '';
+          f.tmt.value = toInputDate(u.tmt);
           f.education.value = u.education || '';
           f.employment_status.value = u.employment_status || '';
           f.staff_number.value = u.staff_number || '';
@@ -572,6 +592,8 @@
     try {
       const fd = new FormData(e.target);
       const payload = Object.fromEntries(fd.entries());
+      payload.birth_date = toDDMMYYYY(payload.birth_date);
+      payload.tmt = toDDMMYYYY(payload.tmt);
       await window.SP_API.call('update_staff_profile', payload);
       $('editStaffModal').classList.add('hidden');
       toast('Data kepegawaian staf berhasil diperbarui.');
@@ -667,6 +689,9 @@
       $('primaryRoleSelect').focus();
       return;
     }
+
+    payload.birth_date = toDDMMYYYY(payload.birth_date);
+    payload.tmt = toDDMMYYYY(payload.tmt);
 
     const extra = Array.from($('extraRolesPicker').querySelectorAll('input:checked')).map(c => c.value);
     const roles = Array.from(new Set([payload.primary_role, ...extra]));
