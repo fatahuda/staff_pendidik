@@ -2,7 +2,8 @@
   const state = {
     session: null,
     staffList: [],
-    currentPage: 'dashboard'
+    currentPage: 'dashboard',
+    serverConfirmResolver: null
   };
 
   const $ = (id) => document.getElementById(id);
@@ -41,6 +42,31 @@
     $('secretTitle').textContent = title;
     $('secretValue').textContent = value;
     $('secretModal').classList.remove('hidden');
+  }
+
+  function requestServerConfirmation({ title, message, roles = [] }) {
+    if (state.serverConfirmResolver) {
+      state.serverConfirmResolver(false);
+      state.serverConfirmResolver = null;
+    }
+    $('confirmServerTitle').textContent = title || 'Konfirmasi Pemberian Peran SERVER';
+    $('confirmServerDesc').textContent = message || 'Peran SERVER memiliki akses administratif penuh di lembaga ini.';
+    $('confirmServerRoles').innerHTML = roles.map(r => {
+      const label = (window.SP_ROLE_MAP && window.SP_ROLE_MAP[r] && window.SP_ROLE_MAP[r].label) || r;
+      return `<span class="badge ${r === 'SERVER' ? 'badge-warn' : ''}">${escapeHtml(label)}</span>`;
+    }).join('');
+    $('confirmServerModal').classList.remove('hidden');
+
+    return new Promise((resolve) => {
+      state.serverConfirmResolver = resolve;
+    });
+  }
+
+  function settleServerConfirmation(confirmed) {
+    $('confirmServerModal').classList.add('hidden');
+    const resolver = state.serverConfirmResolver;
+    state.serverConfirmResolver = null;
+    if (resolver) resolver(Boolean(confirmed));
   }
 
   function setFormLoading(form, isLoading, loadingText = 'Memproses...') {
@@ -91,7 +117,8 @@
 
   function buildRoleSelectsAndPickers() {
     const optionsHtml = window.SP_ROLES.map(r => `<option value="${escapeHtml(r.code)}">${escapeHtml(r.label)}</option>`).join('');
-    $('primaryRoleSelect').innerHTML = optionsHtml;
+    $('primaryRoleSelect').innerHTML = `<option value="">-- pilih peran --</option>` + optionsHtml;
+    $('primaryRoleSelect').value = '';
     $('rolePrimarySelect').innerHTML = optionsHtml;
 
     const pickerHtml = window.SP_ROLES.map(r => `
@@ -99,6 +126,14 @@
     `).join('');
     $('extraRolesPicker').innerHTML = pickerHtml;
     $('manageRolesPicker').innerHTML = pickerHtml;
+  }
+
+  function resetCreateStaffForm(form) {
+    form.reset();
+    $('primaryRoleSelect').value = '';
+    $('extraRolesPicker').querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = false;
+    });
   }
 
   function getAllowedPages() {
@@ -117,20 +152,51 @@
     return pages;
   }
 
+  function closeMoreNav() {
+    $('moreNavBackdrop').classList.add('hidden');
+    $('moreNavSheet').classList.add('hidden');
+  }
+
+  function openMoreNav() {
+    $('moreNavBackdrop').classList.remove('hidden');
+    $('moreNavSheet').classList.remove('hidden');
+  }
+
   function renderNavigation() {
     const pages = getAllowedPages();
     $('sidebarNav').innerHTML = pages.map(p =>
       `<button class="nav-btn ${state.currentPage === p.id ? 'active' : ''}" data-page="${escapeHtml(p.id)}">${escapeHtml(p.label)}</button>`
     ).join('');
 
-    const mobilePages = pages.slice(0, 5);
-    $('bottomNav').innerHTML = mobilePages.map(p =>
-      `<button class="${state.currentPage === p.id ? 'active' : ''}" data-page="${escapeHtml(p.id)}">${escapeHtml(p.label)}</button>`
+    const primaryMobilePages = pages.slice(0, 4);
+    const overflowPages = pages.slice(4);
+    const isOverflowActive = overflowPages.some(p => p.id === state.currentPage);
+
+    $('bottomNav').innerHTML =
+      primaryMobilePages.map(p =>
+        `<button class="${state.currentPage === p.id ? 'active' : ''}" data-page="${escapeHtml(p.id)}">${escapeHtml(p.label)}</button>`
+      ).join('') +
+      `<button type="button" data-open-more="1" class="${isOverflowActive ? 'active' : ''}">Lainnya</button>`;
+
+    $('moreNavList').innerHTML = overflowPages.map(p =>
+      `<button type="button" class="${state.currentPage === p.id ? 'active' : ''}" data-page="${escapeHtml(p.id)}">${escapeHtml(p.label)}</button>`
     ).join('');
 
     document.querySelectorAll('[data-page]').forEach(btn => {
-      btn.onclick = () => switchPage(btn.dataset.page);
+      btn.onclick = () => {
+        closeMoreNav();
+        switchPage(btn.dataset.page);
+      };
     });
+
+    const moreBtn = $('bottomNav').querySelector('[data-open-more="1"]');
+    if (moreBtn) {
+      moreBtn.onclick = () => {
+        const isOpen = !$('moreNavSheet').classList.contains('hidden');
+        if (isOpen) closeMoreNav();
+        else openMoreNav();
+      };
+    }
   }
 
   async function switchPage(pageId) {
@@ -168,6 +234,7 @@
     $('createStaffCard').classList.toggle('hidden', !hasRole('SERVER'));
     $('authView').classList.add('hidden');
     $('appShell').classList.remove('hidden');
+    closeMoreNav();
 
     if (s.must_change_password) {
       $('forcePassModal').classList.remove('hidden');
@@ -408,6 +475,27 @@
     f.address.value = state.session.address || '';
   }
 
+  async function performLogout() {
+    closeMoreNav();
+    const btn = $('logoutBtn');
+    const mobBtn = $('mobileLogoutBtn');
+    if (btn) btn.disabled = true;
+    if (mobBtn) mobBtn.disabled = true;
+    try {
+      await window.SP_API.call('logout');
+    } catch (err) {
+      console.warn('Logout server warning:', err);
+    } finally {
+      if (btn) btn.disabled = false;
+      if (mobBtn) mobBtn.disabled = false;
+    }
+    window.SP_API.setToken('');
+    state.session = null;
+    state.staffList = [];
+    $('appShell').classList.add('hidden');
+    $('authView').classList.remove('hidden');
+  }
+
   // Auth tabs
   document.querySelectorAll('[data-auth-tab]').forEach(btn => {
     btn.onclick = () => {
@@ -425,6 +513,11 @@
     localStorage.setItem('SP_API_URL', $('apiUrlInput').value.trim());
     toast('URL Web App disimpan.');
   };
+
+  $('cancelServerConfirmBtn').onclick = () => settleServerConfirmation(false);
+  $('acceptServerConfirmBtn').onclick = () => settleServerConfirmation(true);
+  $('closeMoreNavBtn').onclick = closeMoreNav;
+  $('moreNavBackdrop').onclick = closeMoreNav;
 
   $('cancelEditStaffBtn').onclick = () => $('editStaffModal').classList.add('hidden');
 
@@ -520,15 +613,31 @@
 
   $('createStaffForm').onsubmit = async (e) => {
     e.preventDefault();
+    const fd = new FormData(e.target);
+    const payload = Object.fromEntries(fd.entries());
+    if (!payload.primary_role) {
+      toast('Peran Utama wajib dipilih.', 'err');
+      $('primaryRoleSelect').focus();
+      return;
+    }
+
+    const extra = Array.from($('extraRolesPicker').querySelectorAll('input:checked')).map(c => c.value);
+    const roles = Array.from(new Set([payload.primary_role, ...extra]));
+    payload.roles = roles;
+
+    if (roles.includes('SERVER')) {
+      const ok = await requestServerConfirmation({
+        title: 'Konfirmasi Akun SERVER Baru',
+        message: `Anda akan membuat akun "${payload.full_name || payload.username}" dengan peran SERVER. Akun ini dapat mengelola pengguna, peran, pengaturan, dan audit log.`,
+        roles
+      });
+      if (!ok) return;
+    }
+
     setFormLoading(e.target, true, 'Membuat akun...');
     try {
-      const fd = new FormData(e.target);
-      const payload = Object.fromEntries(fd.entries());
-      const extra = Array.from($('extraRolesPicker').querySelectorAll('input:checked')).map(c => c.value);
-      const roles = Array.from(new Set([payload.primary_role, ...extra]));
-      payload.roles = roles;
       const res = await window.SP_API.call('create_staff', payload);
-      e.target.reset();
+      resetCreateStaffForm(e.target);
       toast('Akun staf dibuat.');
       showSecret('Password Sementara Staf (Berlaku 7 Hari)', res.temp_password);
       state.staffList = [];
@@ -542,13 +651,25 @@
 
   $('assignRolesForm').onsubmit = async (e) => {
     e.preventDefault();
+    const fd = new FormData(e.target);
+    const target_user_id = fd.get('target_user_id');
+    const primary_role = fd.get('primary_role');
+    const checked = Array.from($('manageRolesPicker').querySelectorAll('input:checked')).map(c => c.value);
+    const roles = Array.from(new Set([primary_role, ...checked]));
+
+    if (roles.includes('SERVER')) {
+      const targetUser = state.staffList.find(x => x.user_id === target_user_id);
+      const targetLabel = targetUser ? `${targetUser.full_name} (@${targetUser.username})` : target_user_id;
+      const ok = await requestServerConfirmation({
+        title: 'Konfirmasi Pemberian Peran SERVER',
+        message: `Anda akan menetapkan peran SERVER untuk ${targetLabel}. Perubahan ini langsung berlaku di backend dan dicatat di Audit Log.`,
+        roles
+      });
+      if (!ok) return;
+    }
+
     setFormLoading(e.target, true, 'Menyimpan...');
     try {
-      const fd = new FormData(e.target);
-      const target_user_id = fd.get('target_user_id');
-      const primary_role = fd.get('primary_role');
-      const checked = Array.from($('manageRolesPicker').querySelectorAll('input:checked')).map(c => c.value);
-      const roles = Array.from(new Set([primary_role, ...checked]));
       await window.SP_API.call('update_user_roles', { target_user_id, primary_role, roles });
       toast('Peran pegawai diperbarui & tercatat di Audit Log.');
       state.staffList = [];
@@ -611,22 +732,8 @@
     }
   };
 
-  $('logoutBtn').onclick = async () => {
-    const btn = $('logoutBtn');
-    btn.disabled = true;
-    try {
-      await window.SP_API.call('logout');
-    } catch (err) {
-      console.warn('Logout server warning:', err);
-    } finally {
-      btn.disabled = false;
-    }
-    window.SP_API.setToken('');
-    state.session = null;
-    state.staffList = [];
-    $('appShell').classList.add('hidden');
-    $('authView').classList.remove('hidden');
-  };
+  $('logoutBtn').onclick = performLogout;
+  $('mobileLogoutBtn').onclick = performLogout;
 
   buildRoleSelectsAndPickers();
 
