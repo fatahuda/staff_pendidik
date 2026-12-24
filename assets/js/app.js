@@ -2,6 +2,7 @@
   const state = {
     session: null,
     staffList: [],
+    institutionRoles: [],
     currentPage: 'dashboard',
     serverConfirmResolver: null
   };
@@ -30,7 +31,6 @@
     });
   }
 
-  // Konversi YYYY-MM-DD (dari input type="date") -> DD-MM-YYYY (untuk backend)
   function toDDMMYYYY(val) {
     const s = String(val || '').trim();
     if (!s) return '';
@@ -40,7 +40,6 @@
     return s;
   }
 
-  // Konversi DD-MM-YYYY (dari backend) -> YYYY-MM-DD (untuk input type="date")
   function toInputDate(val) {
     const s = String(val || '').trim();
     if (!s) return '';
@@ -166,6 +165,20 @@
     });
   }
 
+  function syncTransferRolesToFromUser() {
+    const fromId = $('transferFromUser').value;
+    const u = state.staffList.find(x => x.user_id === fromId);
+    const sel = $('transferRoleCode');
+    if (!u || !u.roles || !u.roles.length) {
+      sel.innerHTML = '<option value="">Tidak ada peran aktif</option>';
+      return;
+    }
+    sel.innerHTML = u.roles.map(rc => {
+      const label = (window.SP_ROLE_MAP[rc] && window.SP_ROLE_MAP[rc].label) || rc;
+      return `<option value="${escapeHtml(rc)}">${escapeHtml(label)}</option>`;
+    }).join('');
+  }
+
   function getAllowedPages() {
     const isServer = hasRole('SERVER');
     const pages = [
@@ -267,7 +280,6 @@
     $('appShell').classList.remove('hidden');
     closeMoreNav();
 
-    // Jangan memuat dashboard sebelum password sementara diganti
     if (s.must_change_password) {
       $('forcePassModal').classList.remove('hidden');
       return;
@@ -279,10 +291,12 @@
 
   async function loadDashboard() {
     const auditBox = $('recentAuditBox');
+    const distBox = $('roleDistributionBox');
     $('statTotalStaff').textContent = '…';
     $('statActiveUsers').textContent = '…';
     $('statInactiveUsers').textContent = '…';
     $('statRolesUsed').textContent = '…';
+    distBox.innerHTML = renderLoadingHtml('Memuat distribusi peran...');
     auditBox.innerHTML = renderLoadingHtml('Memuat ringkasan dashboard...');
 
     try {
@@ -296,6 +310,26 @@
         .map(r => (window.SP_ROLE_MAP[r] ? window.SP_ROLE_MAP[r].label : r))
         .join(', ');
       $('aggregatedMenuInfo').textContent = `Agregasi peran aktif Anda: ${rolesText || '-'}`;
+
+      const dist = data.role_distribution || [];
+      if (!dist.length) {
+        distBox.innerHTML = renderEmptyHtml('Belum Ada Data Distribusi', 'Data peran akan tampil di sini.');
+      } else {
+        const maxCount = Math.max(1, ...dist.map(d => d.count || 0));
+        distBox.innerHTML = dist.map(d => {
+          const info = window.SP_ROLE_MAP[d.role_code] || { label: d.role_code };
+          const pct = Math.round(((d.count || 0) / maxCount) * 100);
+          return `
+            <div class="dist-item ${d.is_active ? '' : 'dist-off'}">
+              <div class="dist-head">
+                <span>${escapeHtml(info.label)}${d.is_active ? '' : ' <span class="badge badge-off">Nonaktif</span>'}</span>
+                <span class="dist-count">${escapeHtml(d.count || 0)}</span>
+              </div>
+              <div class="dist-bar-bg"><div class="dist-bar-fill" style="width:${pct}%"></div></div>
+            </div>
+          `;
+        }).join('');
+      }
 
       if (!hasRole('SERVER')) {
         auditBox.innerHTML = renderEmptyHtml('Akses Terbatas', 'Audit log hanya dapat diakses oleh akun SERVER.');
@@ -314,8 +348,10 @@
       $('statActiveUsers').textContent = '-';
       $('statInactiveUsers').textContent = '-';
       $('statRolesUsed').textContent = '-';
+      distBox.innerHTML = renderErrorHtml(err.message, 'retryDashboardDistBtn');
       auditBox.innerHTML = renderErrorHtml(err.message, 'retryDashboardBtn');
       bindRetry('retryDashboardBtn', loadDashboard);
+      bindRetry('retryDashboardDistBtn', loadDashboard);
     }
   }
 
@@ -358,7 +394,6 @@
       tbody.innerHTML = state.staffList.map(u => {
         const roleBadges = (u.roles || []).map(r => `<span class="badge">${escapeHtml(r)}</span>`).join('');
 
-        // Sembunyikan kolom yang tidak dikirim oleh backend (jangan tampilkan "Nonaktif")
         if (!canSeeFull) {
           const usernameLine = Object.prototype.hasOwnProperty.call(u, 'username') && u.username
             ? `<div class="muted">@${escapeHtml(u.username)}</div>`
@@ -459,11 +494,73 @@
     }
   }
 
+  async function loadInstitutionRolesTable() {
+    const tbody = $('institutionRolesBody');
+    tbody.innerHTML = `<tr><td colspan="5">${renderLoadingHtml('Memuat daftar aktivasi peran lembaga...')}</td></tr>`;
+    try {
+      const rows = await window.SP_API.call('get_institution_roles');
+      state.institutionRoles = rows || [];
+      tbody.innerHTML = state.institutionRoles.map(r => {
+        const info = window.SP_ROLE_MAP[r.role_code] || { label: r.role_code, group: '-' };
+        const isServerRole = r.role_code === 'SERVER';
+        const held = (r.holder_count || 0) > 0;
+        const canDeactivate = !isServerRole && !held;
+        const statusBadge = r.is_active
+          ? '<span class="badge">Aktif</span>'
+          : '<span class="badge badge-off">Nonaktif</span>';
+        let actionHtml = '';
+        if (r.is_active) {
+          if (isServerRole) {
+            actionHtml = '<span class="muted">Dilindungi</span>';
+          } else if (held) {
+            actionHtml = '<span class="muted">Masih dipegang staf</span>';
+          } else {
+            actionHtml = `<button class="btn btn-outline btn-sm" data-toggle-inst-role="${escapeHtml(r.role_code)}" data-active="0">Nonaktifkan</button>`;
+          }
+        } else {
+          actionHtml = `<button class="btn btn-teal btn-sm" data-toggle-inst-role="${escapeHtml(r.role_code)}" data-active="1">Aktifkan</button>`;
+        }
+        return `
+          <tr>
+            <td><strong>${escapeHtml(info.label)}</strong><div class="muted">${escapeHtml(r.role_code)}</div></td>
+            <td>${escapeHtml(info.group || '-')}</td>
+            <td>${escapeHtml(r.holder_count || 0)}</td>
+            <td>${statusBadge}</td>
+            <td>${actionHtml}</td>
+          </tr>
+        `;
+      }).join('');
+
+      tbody.querySelectorAll('[data-toggle-inst-role]').forEach(btn => {
+        btn.onclick = async () => {
+          btn.disabled = true;
+          try {
+            const role_code = btn.dataset.toggleInstRole;
+            const is_active = btn.dataset.active === '1';
+            await window.SP_API.call('toggle_institution_role', { role_code, is_active });
+            toast(`Peran ${role_code} berhasil ${is_active ? 'diaktifkan' : 'dinonaktifkan'}.`);
+            await loadInstitutionRolesTable();
+          } catch (err) {
+            btn.disabled = false;
+            toast(err.message, 'err');
+          }
+        };
+      });
+    } catch (err) {
+      tbody.innerHTML = `<tr><td colspan="5">${renderErrorHtml(err.message, 'retryInstRolesBtn')}</td></tr>`;
+      bindRetry('retryInstRolesBtn', loadInstitutionRolesTable);
+    }
+  }
+
   async function loadRolesPage() {
     const sel = $('roleTargetUser');
+    const fromSel = $('transferFromUser');
+    const toSel = $('transferToUser');
     const form = $('assignRolesForm');
     if (!state.staffList.length) {
       sel.innerHTML = '<option value="">Memuat daftar pegawai...</option>';
+      fromSel.innerHTML = '<option value="">Memuat...</option>';
+      toSel.innerHTML = '<option value="">Memuat...</option>';
       sel.disabled = true;
       try {
         state.staffList = await window.SP_API.call('list_staff');
@@ -478,17 +575,30 @@
 
     if (!state.staffList.length) {
       sel.innerHTML = '<option value="">Belum ada pegawai</option>';
+      fromSel.innerHTML = '<option value="">Belum ada pegawai</option>';
+      toSel.innerHTML = '<option value="">Belum ada pegawai</option>';
       if (form) form.querySelector('button[type="submit"]').disabled = true;
       return;
     }
     if (form) form.querySelector('button[type="submit"]').disabled = false;
 
-    sel.innerHTML = state.staffList.map(u =>
+    const opts = state.staffList.map(u =>
       `<option value="${escapeHtml(u.user_id)}">${escapeHtml(u.full_name)} (@${escapeHtml(u.username || '')})</option>`
     ).join('');
+    sel.innerHTML = opts;
+    fromSel.innerHTML = opts;
+    toSel.innerHTML = opts;
+
+    if (state.staffList.length > 1) {
+      toSel.selectedIndex = 1;
+    }
 
     sel.onchange = () => syncRolePickerToUser(sel.value);
+    fromSel.onchange = () => syncTransferRolesToFromUser();
+
     syncRolePickerToUser(sel.value);
+    syncTransferRolesToFromUser();
+    await loadInstitutionRolesTable();
   }
 
   async function loadSettings() {
@@ -756,6 +866,46 @@
     }
   };
 
+  $('transferRoleForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const from_user_id = fd.get('from_user_id');
+    const to_user_id = fd.get('to_user_id');
+    const role_code = fd.get('role_code');
+
+    if (!from_user_id || !to_user_id || !role_code) {
+      toast('Pilih staf asal, peran, dan staf tujuan.', 'err');
+      return;
+    }
+    if (from_user_id === to_user_id) {
+      toast('Staf asal dan staf tujuan tidak boleh sama.', 'err');
+      return;
+    }
+
+    if (role_code === 'SERVER') {
+      const toUser = state.staffList.find(x => x.user_id === to_user_id);
+      const toLabel = toUser ? `${toUser.full_name} (@${toUser.username})` : to_user_id;
+      const ok = await requestServerConfirmation({
+        title: 'Konfirmasi Transfer Peran SERVER',
+        message: `Anda akan memindahkan peran SERVER ke ${toLabel}. Akses administratif penuh akan berpindah dan dicatat di Audit Log.`,
+        roles: ['SERVER']
+      });
+      if (!ok) return;
+    }
+
+    setFormLoading(e.target, true, 'Memindahkan...');
+    try {
+      await window.SP_API.call('transfer_role', { from_user_id, to_user_id, role_code });
+      toast(`Peran ${role_code} berhasil dipindahkan & tercatat di Audit Log.`);
+      state.staffList = [];
+      loadRolesPage();
+    } catch (err) {
+      toast(err.message, 'err');
+    } finally {
+      setFormLoading(e.target, false);
+    }
+  };
+
   $('settingsForm').onsubmit = async (e) => {
     e.preventDefault();
     setFormLoading(e.target, true, 'Menyimpan...');
@@ -830,7 +980,6 @@
 
   buildRoleSelectsAndPickers();
 
-  // Coba pulihkan sesi jika token ada
   if (window.SP_API.getToken()) {
     window.SP_API.call('me').then(session => {
       state.session = session;
