@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Staff Pendidik — Fase 1</title>
   <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
   <meta name="theme-color" content="#0f2342" />
   <link rel="stylesheet" href="assets/css/styles.css" />
 </head>
@@ -217,6 +219,11 @@
             <div id="aggregatedMenuInfo" class="muted"></div>
           </div>
           <div class="card">
+            <h3>Distribusi Jumlah Staf per Peran</h3>
+            <p class="muted">Jumlah staf unik yang memegang masing-masing peran aktif di lembaga.</p>
+            <div id="roleDistributionBox" class="dist-grid"></div>
+          </div>
+          <div class="card">
             <h3>Aktivitas Terbaru</h3>
             <div id="recentAuditBox" class="muted">Memuat...</div>
           </div>
@@ -299,6 +306,47 @@
               <button class="btn btn-primary" style="margin-top:12px;" type="submit">Simpan Peran Pegawai</button>
             </form>
           </div>
+
+          <div class="card">
+            <h3>Transfer Peran (Satu Aksi Atomik)</h3>
+            <p class="muted">Pindahkan satu peran dari Staf A ke Staf B. Sistem melindungi SERVER terakhir, menolak duplikat, dan mencatatnya ke Audit Log.</p>
+            <form id="transferRoleForm">
+              <div class="form-grid">
+                <div>
+                  <label>Dari Staf (A)</label>
+                  <select id="transferFromUser" name="from_user_id" required></select>
+                </div>
+                <div>
+                  <label>Peran yang Dipindahkan</label>
+                  <select id="transferRoleCode" name="role_code" required></select>
+                </div>
+                <div>
+                  <label>Ke Staf (B)</label>
+                  <select id="transferToUser" name="to_user_id" required></select>
+                </div>
+              </div>
+              <button class="btn btn-teal" style="margin-top:12px;" type="submit">Pindahkan Peran</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <h3>Aktivasi Peran per Lembaga</h3>
+            <p class="muted">Peran <strong>SERVER</strong> tidak bisa dinonaktifkan. Peran yang masih dipegang staf tidak bisa dinonaktifkan.</p>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Peran</th>
+                    <th>Kelompok</th>
+                    <th>Pemegang</th>
+                    <th>Status</th>
+                    <th>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="institutionRolesBody"></tbody>
+              </table>
+            </div>
+          </div>
         </section>
 
         <!-- SETTINGS -->
@@ -329,6 +377,7 @@
                 </thead>
                 <tbody>
                   <tr><td>Buat/nonaktifkan akun, atur peran</td><td>Ya</td><td>Tidak</td><td>Tidak</td></tr>
+                  <tr><td>Transfer peran & aktivasi peran lembaga</td><td>Ya</td><td>Tidak</td><td>Tidak</td></tr>
                   <tr><td>Lihat direktori (nama, jabatan)</td><td>Ya</td><td>Ya</td><td>Ya</td></tr>
                   <tr><td>Lihat data pribadi lengkap staf</td><td>Ya</td><td>Ya</td><td>Milik sendiri</td></tr>
                   <tr><td>Ubah data kepegawaian staf</td><td>Ya</td><td>Tidak</td><td>Tidak</td></tr>

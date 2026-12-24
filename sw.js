@@ -1,4 +1,4 @@
-const CACHE_NAME = 'staff-pendidik-fase1-v11';
+const CACHE_NAME = 'staff-pendidik-fase1-v12';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -7,7 +7,11 @@ const STATIC_ASSETS = [
   './assets/js/config.js',
   './assets/js/roles.js',
   './assets/js/api.js',
-  './assets/js/app.js'
+  './assets/js/app.js',
+  './assets/icons/icon-192.png',
+  './assets/icons/icon-512.png',
+  './assets/icons/icon-maskable-192.png',
+  './assets/icons/icon-maskable-512.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -31,12 +35,10 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // Jangan cache panggilan API Apps Script / data sensitif
   if (url.hostname.includes('script.google.com') || url.hostname.includes('googleusercontent.com')) {
     return;
   }
 
-  // Network-first untuk HTML, JS, dan CSS agar update dari GitHub langsung terambil
   const isAppAsset =
     req.mode === 'navigate' ||
     url.pathname.endsWith('.html') ||
@@ -59,7 +61,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache-first untuk aset statis lain (ikon, gambar, dll.)
   event.respondWith(
     caches.match(req).then((cached) => cached || fetch(req))
   );
