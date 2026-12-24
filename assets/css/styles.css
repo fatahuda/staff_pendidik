@@ -315,7 +315,8 @@ th { background: #f8fafc; color: var(--navy); font-weight: 700; white-space: now
     z-index: 35;
   }
   .more-sheet {
-    display: block;
+    display: flex;
+    flex-direction: column;
     position: fixed;
     left: 0; right: 0;
     bottom: calc(58px + env(safe-area-inset-bottom));
@@ -325,8 +326,9 @@ th { background: #f8fafc; color: var(--navy); font-weight: 700; white-space: now
     border-top: 1px solid var(--border);
     padding: 14px;
     z-index: 40;
-    max-height: 65vh;
-    overflow: auto;
+    max-height: calc(100vh - 76px - env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 76px - env(safe-area-inset-bottom));
+    overflow: hidden;
     box-shadow: 0 -10px 30px rgba(0, 0, 0, .18);
   }
   .more-sheet-head {
@@ -334,11 +336,17 @@ th { background: #f8fafc; color: var(--navy); font-weight: 700; white-space: now
     align-items: center;
     justify-content: space-between;
     margin-bottom: 10px;
+    flex-shrink: 0;
   }
   .more-list {
     display: flex;
     flex-direction: column;
     gap: 6px;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 4px;
   }
   .more-list button {
     width: 100%;
@@ -350,10 +358,14 @@ th { background: #f8fafc; color: var(--navy); font-weight: 700; white-space: now
     border-radius: 8px;
     font-weight: 600;
     cursor: pointer;
+    flex-shrink: 0;
   }
   .more-list button.active {
     background: var(--teal-light);
     border-color: var(--teal);
     color: #0f766e;
+  }
+  #mobileLogoutBtn {
+    flex-shrink: 0;
   }
 }
