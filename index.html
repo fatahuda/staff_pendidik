@@ -139,6 +139,19 @@
     </div>
   </div>
 
+  <!-- CONFIRM SERVER ROLE MODAL -->
+  <div id="confirmServerModal" class="modal-backdrop modal-backdrop-top hidden" role="dialog" aria-modal="true" aria-labelledby="confirmServerTitle">
+    <div class="card modal-card">
+      <h3 id="confirmServerTitle">Konfirmasi Pemberian Peran SERVER</h3>
+      <p id="confirmServerDesc" class="muted"></p>
+      <div id="confirmServerRoles" class="confirm-role-list"></div>
+      <div style="display:flex;gap:8px;margin-top:14px;justify-content:flex-end;">
+        <button id="cancelServerConfirmBtn" class="btn btn-outline" type="button">Batal</button>
+        <button id="acceptServerConfirmBtn" class="btn btn-danger" type="button">Ya, Lanjutkan Simpan</button>
+      </div>
+    </div>
+  </div>
+
   <!-- EDIT STAFF MODAL (SERVER ONLY) -->
   <div id="editStaffModal" class="modal-backdrop modal-backdrop-top hidden">
     <div class="card modal-card" style="max-width:680px;max-height:90vh;overflow:auto;">
@@ -370,6 +383,16 @@
         </section>
       </main>
     </div>
+
+    <div id="moreNavBackdrop" class="more-backdrop hidden"></div>
+    <aside id="moreNavSheet" class="more-sheet hidden" aria-label="Menu Lainnya">
+      <div class="more-sheet-head">
+        <strong>Menu Lainnya</strong>
+        <button id="closeMoreNavBtn" class="btn btn-outline btn-sm" type="button">Tutup</button>
+      </div>
+      <div id="moreNavList" class="more-list"></div>
+      <button id="mobileLogoutBtn" class="btn btn-danger" style="width:100%;margin-top:10px;" type="button">Keluar</button>
+    </aside>
 
     <nav id="bottomNav" class="bottom-nav"></nav>
   </div>
